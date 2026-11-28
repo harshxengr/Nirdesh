@@ -4,3 +4,4 @@ __pycache__/
 data/raw/
 data/parsed/
 venv/
+evals/review.txt

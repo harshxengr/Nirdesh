@@ -1,1 +1,9 @@
 id,type,question,expected,got,retrieval_hit,pass
+q01,answerable,"What board‑approved policy must a regulated entity (RE) have before entering into any digital loan guarantee (DLG) arrangement, and what minimum elements must it contain?","The RE must adopt a board‑approved policy that, at a minimum, specifies the eligibility criteria for the DLG provider, the nature and extent of DLG cover, the process for monitoring and reviewing the arrangement, and the details of any fees payable to or received from the DLG provider.","The RBI Directions require that a regulated entity (RE) must have a **Board‑approved policy** in place before it enters into any Digital Loan Guarantee (DLG) arrangement. The policy must, at a minimum, set out:
+
+* **Eligibility criteria for the DLG provider**  
+* **The nature and extent of the DLG cover**  
+* **The process for monitoring and reviewing the DLG arrangement**  
+* **Details of any fees payable to or received from the DLG provider**  
+
+These requirements are spelled out in the Directions [1] and reiterated in the same provision later in the document [3].",True,True
