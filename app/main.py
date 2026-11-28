@@ -1,5 +1,10 @@
 from fastapi import FastAPI
 from app.db import get_conn, init_db
+from pydantic import BaseModel
+from app.rag import answer
+
+class Ask(BaseModel):
+    question: str
 
 app = FastAPI(title="RAG Eval")
 
@@ -15,3 +20,7 @@ def health():
             "SELECT extname FROM pg_extension WHERE extname = 'vector'"
         ).fetchone()
     return {"status": "ok", "db": db_ok, "pgvector": ext is not None}
+
+@app.post("/ask")
+def ask(body: Ask):
+    return answer(body.question)
