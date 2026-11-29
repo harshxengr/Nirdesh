@@ -1,43 +1,146 @@
 # Nirdesh
 
 Answers questions about RBI regulations with page citations, and measures its own accuracy.
-Independent project. Not an official RBI product, and not legal or financial advice.
+
+> Independent project. Not an official RBI product, and not legal or financial advice.
+
+## What it does
+Ask a question in plain English. Nirdesh finds the most relevant passages in 10 RBI
+directions, has an LLM answer using only those passages, and returns the answer together
+with the document and page for every source. If the documents do not contain the
+answer, it says so instead of guessing.
+
+```bash
+curl -s localhost:8000/ask -H "Content-Type: application/json" \
+  -d '{"question":"What does an internal ombudsman do at a commercial bank?"}'
+```
+```json
+{
+  "answer": "... cited as [1], [2] ...",
+  "sources": [{"id": 1, "title": "RBI (Commercial Banks - Internal Ombudsman) Directions, 2026", "page": 8}]
+}
+```
 
 ## How it works
-1. `scripts/download.py` downloads 10 RBI directions listed in `data/links.csv`
-2. `scripts/parse.py` extracts the text page by page (PyMuPDF)
-3. `scripts/ingest.py` splits pages into 200-word chunks, embeds them locally
-   (bge-small-en-v1.5) and stores them in Postgres + pgvector
-4. `app/` is a FastAPI service. `POST /ask` finds the 5 most similar chunks, an LLM
-   (gpt-oss-120b on Groq) answers using only those chunks, and the response lists
-   its sources with page numbers. If the chunks don't contain the answer, it says so.
-5. `evals/` measures quality on a test set
+1. **Download:** `scripts/download.py` fetches the 10 directions listed in `data/links.csv`
+2. **Parse:** `scripts/parse.py` extracts the text page by page (PyMuPDF)
+3. **Index:** `scripts/ingest.py` splits pages into 200-word chunks, embeds them locally
+   (bge-small-en-v1.5) and stores them in Postgres with pgvector
+4. **Answer:** `POST /ask` embeds the question, retrieves the 5 most similar chunks, and
+   asks an LLM to answer using only those chunks and to cite them
+5. **Measure:** `evals/` scores retrieval and answers on a test set
 
-## How the test set was built
-Questions were drafted by an LLM from random pages, filtered by a second LLM check
-against the source page, and spot-checked by hand. 10 questions are deliberately
-unanswerable (off-topic or outside the documents) to test that the system refuses
-instead of guessing.
+```
+question -> embed -> pgvector top-5 chunks -> LLM (answer + citations) -> response + sources
+```
 
-## Results (baseline)
+## Documents covered
+KYC (commercial banks, NBFCs), credit and debit cards (commercial banks), NBFC credit
+cards, prepaid payment instruments, NBFC responsible business conduct, fraud risk
+management (commercial banks), internal ombudsman (commercial banks, NBFCs) and digital lending.
+
+## Tech stack
+Python, FastAPI, PostgreSQL + pgvector (Docker), fastembed (bge-small-en-v1.5),
+PyMuPDF, Groq API (`openai/gpt-oss-120b`) through the OpenAI-compatible SDK.
+The answer judge in the evaluation is a second model (`qwen/qwen3.8-27b`).
+
+## Project structure
+```
+app/        FastAPI service (db.py, rag.py, main.py)
+scripts/    one-off pipeline: download.py, parse.py, ingest.py
+evals/      test set, scorers and experiments
+data/       links.csv, manifest.csv (PDFs and parsed text are not committed)
+```
+
+## Evaluation
+
+### How the test set was built
+60 questions were drafted by an LLM from randomly sampled pages, filtered by a second LLM
+check against the source page, and spot-checked by hand. 51 passed the filter. 10 further
+questions are deliberately unanswerable (4 off-topic, 6 about finance topics outside the
+documents) to check that the system refuses instead of guessing. The full test set has 61 questions.
+
+### Metrics
+- **Retrieval hit@k:** is the correct document and page among the top-k retrieved chunks?
+- **MRR:** average of 1/rank of the correct page. Higher is better, 1.0 is perfect.
+- **Answer correctness:** an LLM judge compares the answer with the reference answer.
+- **Refusal accuracy:** on unanswerable questions, did the system say it could not find the answer?
+
+### Baseline results (200-word chunks, top 5)
 | Metric | Score |
 |---|---|
-| Retrieval hit rate (right page in top 5) | _fill in_ |
-| Answer correctness | _fill in_ |
-| Refusal accuracy | _fill in_ |
+| Retrieval hit@1 | 24/51 (47%) |
+| Retrieval hit@5 | 46/51 (90%) |
+| Retrieval MRR | 0.630 |
+| Answer correctness | 42/51 (82%) |
+| Refusal accuracy | 10/10 (100%) |
+
+### Failure analysis
+9 of the 51 answerable questions failed:
+- **5 were retrieval misses:** the right page never reached the LLM, and none of these
+  were answered correctly anyway. Example: a question about freezing funds under the
+  UAPA rules was answered from other passages and missed the "inform the nearest
+  police station" step.
+- **4 had the right page retrieved** but the answer was judged wrong. These were mostly
+  incomplete answers, for example one that gave the interest-rate ceiling rule but
+  left out the requirement to follow the Interest Rates on Advances directions.
+
+When the right page was retrieved, 42 of 46 answers (91%) were correct. When it was
+missed, 0 of 5 were. Retrieval is therefore the main thing to improve.
+
+### Experiment: chunk size (retrieval only)
+| Chunk size (words) | Chunks | hit@1 | hit@3 | hit@5 | hit@10 | MRR |
+|---|---|---|---|---|---|---|
+| 80 | 2189 | 25/51 | 44/51 | 46/51 | 49/51 | 0.672 |
+| 120 | 1391 | 26/51 | 40/51 | 44/51 | 47/51 | 0.655 |
+| **200 (baseline)** | 904 | 24/51 | 38/51 | 46/51 | 47/51 | 0.630 |
+| 300 | 720 | 24/51 | 37/51 | 39/51 | 44/51 | 0.602 |
+| 400 | 525 | 21/51 | 36/51 | 37/51 | 44/51 | 0.574 |
+
+Large chunks clearly hurt. Smaller chunks rank the right page higher, but give the LLM
+less text per chunk, so the final choice is checked with the full LLM-judged evaluation.
+
+### Next experiment
+80-word chunks with the top 10 sent to the LLM (about the same amount of context as the
+baseline). Retrieval alone reaches 49/51 (96%) for this setting, against 46/51 (90%).
+Result: _to be added after the full run_.
 
 ## Run it
 ```bash
+# 1. database
 docker compose up -d
+
+# 2. environment
+python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # add your Groq key
-python scripts/download.py && python scripts/parse.py && python -m scripts.ingest
-uvicorn app.main:app --reload
-python -m evals.run_eval
+cp .env.example .env        # then add your Groq API key
+
+# 3. build the index (about 5 minutes)
+python scripts/download.py
+python scripts/parse.py
+python -m scripts.ingest
+
+# 4. start the API
+python -m uvicorn app.main:app --reload
+# open http://localhost:8000/docs
+
+# 5. evaluate
+python -m evals.retrieval_only     # free, no LLM calls
+python -m evals.experiments        # chunk-size comparison, free
+python -m evals.run_eval           # LLM-judged; resumes after rate limits
 ```
 
-## Known limits
-- Chunks are fixed-size, so some cut off mid-sentence.
-- Several documents repeat the same rules for different entity types
-  (banks vs NBFCs), so questions should name the entity.
-- Free-tier LLM limits make a full eval run take about a day.
+## Known limitations
+- Chunks are fixed-size, so some end mid-sentence.
+- Several directions repeat the same rules for different entity types (banks, NBFCs),
+  so questions should name the entity.
+- Rules change over time; only the current directions are indexed.
+- The test set was drafted and filtered by LLMs, with only a small hand check, and the
+  judge is an LLM. Scores are indicative, not exact.
+- On the Groq free tier, a full evaluation run spans more than one day.
+
+## Roadmap
+- Compare 80-word chunks with the top 10 against the baseline using the full evaluation
+- Show only the sources actually cited in the answer
+- Deploy a live demo
+- Handle old versus new versions of the same direction
