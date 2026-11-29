@@ -51,13 +51,15 @@ management (commercial banks), internal ombudsman (commercial banks, NBFCs) and 
 Python, FastAPI, PostgreSQL + pgvector (Docker), fastembed (bge-small-en-v1.5),
 PyMuPDF, Groq API (`openai/gpt-oss-120b`) through the OpenAI-compatible SDK.
 The answer judge in the evaluation is a second model (`qwen/qwen3.8-27b`).
+The app is packaged with Docker; the database can be local or a hosted Postgres with pgvector (e.g. Neon).
 
 ## Project structure
 ```
-app/        FastAPI service (db.py, rag.py, main.py)
+app/        FastAPI service (db.py, rag.py, main.py) and the web page (index.html)
 scripts/    one-off pipeline: download.py, parse.py, ingest.py
 evals/      test set, scorers and experiments
 data/       links.csv, manifest.csv (PDFs and parsed text are not committed)
+Dockerfile  container image for the app
 ```
 
 ## Evaluation
@@ -148,6 +150,14 @@ python -m evals.experiments        # chunk-size comparison, free
 python -m evals.run_eval           # LLM-judged; resumes after rate limits
 python -m evals.compare            # compare two result files
 ```
+
+## Run with Docker
+```bash
+docker build -t nirdesh .
+docker run --rm -p 7860:7860 --env-file .env nirdesh
+# open http://localhost:7860
+```
+The page at `/` has a question box; the API is at `POST /ask`.
 
 ## Known limitations
 - Chunks are fixed-size, so some end mid-sentence.

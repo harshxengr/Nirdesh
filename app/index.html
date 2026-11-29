@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Nirdesh - RBI directions Q&A</title>
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            max-width: 760px;
+            margin: 32px auto;
+            padding: 0 16px;
+            line-height: 1.5;
+            color: #222;
+        }
+
+        h1 {
+            margin-bottom: 4px;
+        }
+
+        .sub {
+            color: #666;
+            margin-top: 0;
+        }
+
+        textarea {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px;
+            font-size: 16px;
+        }
+
+        button {
+            padding: 10px 18px;
+            font-size: 16px;
+            cursor: pointer;
+            margin-top: 8px;
+        }
+
+        .ex {
+            margin: 10px 0;
+            font-size: 14px;
+        }
+
+        .ex a {
+            cursor: pointer;
+            color: #0a58ca;
+            display: block;
+            margin: 4px 0;
+        }
+
+        #answer {
+            white-space: pre-wrap;
+            background: #f6f6f6;
+            padding: 14px;
+            border-radius: 8px;
+            margin-top: 16px;
+            display: none;
+        }
+
+        #sources {
+            margin-top: 12px;
+            font-size: 14px;
+            color: #444;
+        }
+
+        .note {
+            margin-top: 32px;
+            font-size: 13px;
+            color: #777;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Nirdesh</h1>
+    <p class="sub">Ask a question about 10 RBI directions. Answers come with document and page citations.</p>
+
+    <textarea id="q" rows="3" placeholder="e.g. What does an internal ombudsman do at a commercial bank?"></textarea>
+    <button id="btn">Ask</button>
+
+    <div class="ex">Try:
+        <a>What is the validity period of a prepaid payment instrument?</a>
+        <a>Can a digital lending app access my phone contacts?</a>
+        <a>What is the capital of France?</a>
+    </div>
+
+    <div id="answer"></div>
+    <div id="sources"></div>
+
+    <p class="note">Independent project. Not an official RBI product, and not legal or financial advice.
+        Answers can be wrong or incomplete, so check the cited page.</p>
+
+    <script>
+        const q = document.getElementById("q");
+        const btn = document.getElementById("btn");
+        const ans = document.getElementById("answer");
+        const src = document.getElementById("sources");
+
+        document.querySelectorAll(".ex a").forEach(a => {
+            a.onclick = () => { q.value = a.textContent; ask(); };
+        });
+        btn.onclick = ask;
+
+        async function ask() {
+            const question = q.value.trim();
+            if (!question) return;
+            btn.disabled = true;
+            ans.style.display = "block";
+            ans.textContent = "Searching the directions...";
+            src.textContent = "";
+            try {
+                const r = await fetch("/ask", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ question })
+                });
+                if (!r.ok) throw new Error("Server error " + r.status);
+                const data = await r.json();
+                ans.textContent = data.answer;
+                if (data.sources && data.sources.length) {
+                    src.textContent = "Sources: " + data.sources.map(s => `[${s.id}] ${s.title}, page ${s.page}`).join(" | ");
+                }
+            } catch (e) {
+                ans.textContent = "Something went wrong. Please try again.";
+            }
+            btn.disabled = false;
+        }
+    </script>
+</body>
+
+</html>
