@@ -4,7 +4,7 @@ from fastembed import TextEmbedding
 from pgvector.psycopg import register_vector
 from app.db import get_conn, init_db
 
-WORDS, STEP = 200, 170   # 200-word chunks with a 30-word overlap
+WORDS, STEP = 200, 170  # 200-word chunks with a 30-word overlap
 
 rows = []
 for m in csv.DictReader(open("data/manifest.csv", encoding="utf-8")):

@@ -21,6 +21,14 @@ curl -s localhost:8000/ask -H "Content-Type: application/json" \
 }
 ```
 
+## Results at a glance
+On a 61-question test set (51 answerable, 10 deliberately unanswerable):
+- **90%** of the time the correct page is among the 5 retrieved passages
+- **82%** of answerable questions are answered correctly (LLM-judged)
+- **100%** of unanswerable questions are correctly refused
+
+Details, failure analysis and experiments are in the Evaluation section below.
+
 ## How it works
 1. **Download:** `scripts/download.py` fetches the 10 directions listed in `data/links.csv`
 2. **Parse:** `scripts/parse.py` extracts the text page by page (PyMuPDF)
@@ -86,9 +94,10 @@ documents) to check that the system refuses instead of guessing. The full test s
   left out the requirement to follow the Interest Rates on Advances directions.
 
 When the right page was retrieved, 42 of 46 answers (91%) were correct. When it was
-missed, 0 of 5 were. Retrieval is therefore the main thing to improve.
+missed, 0 of 5 were. Retrieval was therefore the largest single source of failures, which
+is why the experiments below target it.
 
-### Experiment: chunk size (retrieval only)
+### Experiment 1: chunk size (retrieval only)
 | Chunk size (words) | Chunks | hit@1 | hit@3 | hit@5 | hit@10 | MRR |
 |---|---|---|---|---|---|---|
 | 80 | 2189 | 25/51 | 44/51 | 46/51 | 49/51 | 0.672 |
@@ -98,12 +107,21 @@ missed, 0 of 5 were. Retrieval is therefore the main thing to improve.
 | 400 | 525 | 21/51 | 36/51 | 37/51 | 44/51 | 0.574 |
 
 Large chunks clearly hurt. Smaller chunks rank the right page higher, but give the LLM
-less text per chunk, so the final choice is checked with the full LLM-judged evaluation.
+less text per chunk, so the final choice was checked with the full LLM-judged evaluation.
 
-### Next experiment
-80-word chunks with the top 10 sent to the LLM (about the same amount of context as the
-baseline). Retrieval alone reaches 49/51 (96%) for this setting, against 46/51 (90%).
-Result: _to be added after the full run_.
+### Experiment 2: smaller chunks with more results (LLM-judged)
+80-word chunks with the top 10 sent to the LLM (about the same total context as the baseline):
+
+| Setup | Right page retrieved | Answer correctness | Refusal accuracy |
+|---|---|---|---|
+| **200 words, top 5 (baseline)** | 46/51 (90%) | **42/51 (82%)** | 10/10 |
+| 80 words, top 10 | 49/51 (96%) | 38/51 (75%) | 10/10 |
+
+The smaller chunks found the right page more often, but answers got worse: 5 questions
+were fixed and 9 were broken. A higher retrieval hit rate did not translate into better
+answers, probably because short fragments lose surrounding context. The baseline stays.
+
+Lesson: judge retrieval changes by end-to-end answer quality, not by hit rate alone.
 
 ## Run it
 ```bash
@@ -128,10 +146,12 @@ python -m uvicorn app.main:app --reload
 python -m evals.retrieval_only     # free, no LLM calls
 python -m evals.experiments        # chunk-size comparison, free
 python -m evals.run_eval           # LLM-judged; resumes after rate limits
+python -m evals.compare            # compare two result files
 ```
 
 ## Known limitations
 - Chunks are fixed-size, so some end mid-sentence.
+- Answers can be incomplete when a rule is spread across several passages.
 - Several directions repeat the same rules for different entity types (banks, NBFCs),
   so questions should name the entity.
 - Rules change over time; only the current directions are indexed.
@@ -140,7 +160,6 @@ python -m evals.run_eval           # LLM-judged; resumes after rate limits
 - On the Groq free tier, a full evaluation run spans more than one day.
 
 ## Roadmap
-- Compare 80-word chunks with the top 10 against the baseline using the full evaluation
 - Show only the sources actually cited in the answer
 - Deploy a live demo
 - Handle old versus new versions of the same direction
