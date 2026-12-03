@@ -1,11 +1,13 @@
-# Nirdesh
+# Nirdesh AI
 
 Answers questions about RBI regulations with page citations, and measures its own accuracy.
 
 > Independent project. Not an official RBI product, and not legal or financial advice.
 
+**Live demo:** https://nirdesh-ai.onrender.com/ (free tier, the first request can take about a minute to wake up)
+
 ## What it does
-Ask a question in plain English. Nirdesh finds the most relevant passages in 10 RBI
+Ask a question in plain English. Nirdesh AI finds the most relevant passages in 10 RBI
 directions, has an LLM answer using only those passages, and returns the answer together
 with the document and page for every source. If the documents do not contain the
 answer, it says so instead of guessing.
@@ -171,5 +173,4 @@ The page at `/` has a question box; the API is at `POST /ask`.
 
 ## Roadmap
 - Show only the sources actually cited in the answer
-- Deploy a live demo
 - Handle old versus new versions of the same direction
